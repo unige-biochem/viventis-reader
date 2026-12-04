@@ -11,7 +11,7 @@
 
 	<groupId>ch.unige.biochem</groupId>
 	<artifactId>viventis-reader</artifactId>
-	<version>0.1.1-SNAPSHOT</version>
+	<version>0.1.1</version>
 
 	<name>Leica Viventis Reader</name>
 	<description>A Bio-Formats reader for Leica Viventis light-sheet datasets that opens fast, using the TIFF offsets and pyramids written by the Viventis software</description>
@@ -63,7 +63,7 @@
 	<scm>
 		<connection>scm:git:https://github.com/unige-biochem/viventis-reader</connection>
 		<developerConnection>scm:git:git@github.com:unige-biochem/viventis-reader</developerConnection>
-		<tag>HEAD</tag>
+		<tag>viventis-reader-0.1.1</tag>
 		<url>https://github.com/unige-biochem/viventis-reader</url>
 	</scm>
 	<issueManagement>

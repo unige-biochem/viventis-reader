@@ -28,6 +28,7 @@ package ch.unige.biochem.formats.in;
 import loci.common.DataTools;
 import loci.common.services.ServiceFactory;
 import loci.formats.ImageReader;
+import loci.formats.Memoizer;
 import loci.formats.in.DynamicMetadataOptions;
 import loci.formats.in.OMETiffReader;
 import loci.formats.meta.IMetadata;
@@ -185,6 +186,29 @@ public class ViventisReaderTest {
                 assertTrue(reader.offsetSources().values().stream()
                         .allMatch(s -> s == ViventisTiffFile.OffsetSource.WALKED));
             }
+        }
+    }
+
+    @Test
+    public void survivesABioFormatsMemoFile() throws Exception {
+        // bigdataviewer-image-loaders and the Fiji importer wrap readers in a Memoizer
+        SyntheticViventisDataset d = new SyntheticViventisDataset();
+        List<File> companions = d.write(folder.newFolder("data"));
+        File memoDir = folder.newFolder("memo");
+        Memoizer first = new Memoizer(new ViventisReader(), 0, memoDir);
+        first.setFlattenedResolutions(false);
+        first.setId(companions.get(0).getPath());
+        assertTrue("memo saved", first.isSavedToMemo());
+        first.close();
+        Memoizer second = new Memoizer(new ViventisReader(), 0, memoDir);
+        second.setFlattenedResolutions(false);
+        try {
+            second.setId(companions.get(0).getPath());
+            assertTrue("memo loaded", second.isLoadedFromMemo());
+            assertEquals(2, second.getSeriesCount());
+            assertAllPixels((ViventisReader) second.getReader(), d, Collections.emptySet());
+        } finally {
+            second.close();
         }
     }
 

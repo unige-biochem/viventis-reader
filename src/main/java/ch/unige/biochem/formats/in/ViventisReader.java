@@ -139,12 +139,13 @@ public class ViventisReader extends SubResolutionFormatReader {
 
     // -- Fields --
 
-    private OMEXMLService service;
+    // transient: not in a Bio-Formats memo file (Memoizer); recreated empty by the constructor
+    private transient OMEXMLService service;
     private List<Position> positions = new ArrayList<>();
     /** All TIFF files touched so far, by path: they keep their offsets once found. */
-    private final Map<String, ViventisTiffFile> tiffFiles = new HashMap<>();
+    private final transient Map<String, ViventisTiffFile> tiffFiles = new HashMap<>();
     /** The TIFF files whose stream is open, least recently used first. */
-    private final LinkedHashMap<String, ViventisTiffFile> openTiffFiles =
+    private final transient LinkedHashMap<String, ViventisTiffFile> openTiffFiles =
             new LinkedHashMap<String, ViventisTiffFile>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, ViventisTiffFile> eldest) {
@@ -157,13 +158,14 @@ public class ViventisReader extends SubResolutionFormatReader {
                     return true;
                 }
             };
-    private final Set<String> missingFiles = new HashSet<>();
+    private final transient Set<String> missingFiles = new HashSet<>();
 
     /** One position folder: one series. */
     static final class Position {
         String name;
-        File dir;
-        File optionalDir;
+        // paths as strings: java.io.File cannot be serialized to a memo file on Java 17+
+        String dir;
+        String optionalDir;
         String companion;
         /** Per level-0 plane index: file name in {@link #dir}, or null if the companion lists none. */
         String[] planeFile;
@@ -361,8 +363,8 @@ public class ViventisReader extends SubResolutionFormatReader {
             OMEXMLMetadata ome = parseCompanion(companion);
             Position position = new Position();
             position.name = dir.getName();
-            position.dir = dir;
-            position.optionalDir = new File(dir.getParentFile(), dir.getName() + OPTIONAL_SUFFIX);
+            position.dir = dir.getPath();
+            position.optionalDir = new File(dir.getParentFile(), dir.getName() + OPTIONAL_SUFFIX).getPath();
             position.companion = companion.getAbsolutePath();
             CoreMetadata level0 = readCoreMetadata(ome, position);
             mapPlanes(ome, position, level0);
@@ -710,7 +712,7 @@ public class ViventisReader extends SubResolutionFormatReader {
             Matcher view = channelName == null ? null : CHANNEL_VIEW.matcher(channelName);
             if (view != null && view.matches()) meta.put("Channel " + c + " view", Integer.valueOf(view.group(2)));
         }
-        meta.put("Position folder", position.dir.getAbsolutePath());
+        meta.put("Position folder", new File(position.dir).getAbsolutePath());
         meta.put("TIFF offset files", position.offsetsFolder);
         meta.put("Pyramid levels", String.join(", ", position.levels));
     }

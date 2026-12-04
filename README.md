@@ -1,6 +1,7 @@
 # Leica Viventis Reader
 
 [![build](https://github.com/unige-biochem/viventis-reader/actions/workflows/build-main.yml/badge.svg)](https://github.com/unige-biochem/viventis-reader/actions/workflows/build-main.yml)
+[![Maven SciJava](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fmaven.scijava.org%2Fcontent%2Frepositories%2Freleases%2Fch%2Funige%2Fbiochem%2Fviventis-reader%2Fmaven-metadata.xml&label=maven.scijava.org)](https://maven.scijava.org/#browse/browse:releases:ch%2Funige%2Fbiochem%2Fviventis-reader)
 
 A [Bio-Formats](https://github.com/ome/bioformats) reader for datasets written by the Leica
 Viventis software (light-sheet acquisition and post-processing, "OME-TIFF stacks" format). It

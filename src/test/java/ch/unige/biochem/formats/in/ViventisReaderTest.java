@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ViventisReaderTest {
@@ -211,6 +212,65 @@ public class ViventisReaderTest {
             assertEquals(100L, reader.getSeriesMetadataValue("DarkOffset"));
         } finally {
             reader.close();
+        }
+    }
+
+    private static IMetadata openWithMetadata(ViventisReader reader, File companion) throws Exception {
+        IMetadata meta = new ServiceFactory().getInstance(OMEXMLService.class).createOMEXMLMetadata();
+        reader.setMetadataStore(meta);
+        reader.setId(companion.getPath()); // flattened resolutions: one image per level
+        return meta;
+    }
+
+    @Test
+    public void viewAndWavelengthOfRawChannels() throws Exception {
+        SyntheticViventisDataset d = new SyntheticViventisDataset();
+        List<File> companions = d.write(folder.getRoot());
+        try (ViventisReader reader = new ViventisReader()) {
+            IMetadata meta = openWithMetadata(reader, companions.get(0));
+            for (int image : new int[] {0, 1, 3}) { // position 1, its bin02 level, position 2
+                assertEquals("488_View2", meta.getChannelName(image, 1)); // name kept as in the companion
+                assertEquals("488", meta.getChannelFluor(image, 1));
+                assertEquals(488.0, meta.getChannelExcitationWavelength(image, 1).value(UNITS.NANOMETER).doubleValue(), 1e-9);
+                assertEquals("561", meta.getChannelFluor(image, 2));
+                assertEquals(561.0, meta.getChannelExcitationWavelength(image, 2).value(UNITS.NANOMETER).doubleValue(), 1e-9);
+            }
+            assertEquals(1, reader.getSeriesMetadataValue("Channel 0 view"));
+            assertEquals(2, reader.getSeriesMetadataValue("Channel 1 view"));
+            assertEquals(1, reader.getSeriesMetadataValue("Channel 2 view"));
+        }
+        try (ViventisReader reader = open(companions.get(0).getPath(), false)) {
+            reader.setSeries(1);
+            assertEquals(2, reader.getSeriesMetadataValue("Channel 1 view"));
+        }
+    }
+
+    @Test
+    public void channelsWithoutViewAndWavelengthsFromTheCompanion() throws Exception {
+        SyntheticViventisDataset d = new SyntheticViventisDataset();
+        d.positions = 1;
+        d.bins = new int[0];
+        d.channels = new String[] {"561", "Transmitetd_View2", "488_View1"}; // "Transmitetd": as Viventis writes it
+        d.channelAttributes = new String[] {null, null,
+                "Fluor=\"GFP\" ExcitationWavelength=\"490\" ExcitationWavelengthUnit=\"nm\" "
+                        + "EmissionWavelength=\"510\" EmissionWavelengthUnit=\"nm\""};
+        List<File> companions = d.write(folder.getRoot());
+        try (ViventisReader reader = new ViventisReader()) {
+            IMetadata meta = openWithMetadata(reader, companions.get(0));
+            // processed data: no _ViewN, nothing derived
+            assertEquals("561", meta.getChannelName(0, 0));
+            assertNull(meta.getChannelFluor(0, 0));
+            assertNull(meta.getChannelExcitationWavelength(0, 0));
+            assertNull(reader.getSeriesMetadataValue("Channel 0 view"));
+            // a view whose prefix is not a wavelength
+            assertEquals("Transmitetd", meta.getChannelFluor(0, 1));
+            assertNull(meta.getChannelExcitationWavelength(0, 1));
+            assertEquals(2, reader.getSeriesMetadataValue("Channel 1 view"));
+            // values written in the companion win over derived ones
+            assertEquals("GFP", meta.getChannelFluor(0, 2));
+            assertEquals(490.0, meta.getChannelExcitationWavelength(0, 2).value(UNITS.NANOMETER).doubleValue(), 1e-9);
+            assertEquals(510.0, meta.getChannelEmissionWavelength(0, 2).value(UNITS.NANOMETER).doubleValue(), 1e-9);
+            assertEquals(1, reader.getSeriesMetadataValue("Channel 2 view"));
         }
     }
 

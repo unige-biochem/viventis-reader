@@ -50,6 +50,8 @@ class SyntheticViventisDataset {
     int positions = 2;
     int sizeX = 37, sizeY = 23, sizeZ = 5, sizeT = 3;
     String[] channels = {"488_View1", "488_View2", "561_View1"};
+    /** Extra XML attributes of each channel in the companion file (e.g. {@code ExcitationWavelength="490"}), or null. */
+    String[] channelAttributes = null;
     boolean offsetFiles = true;
     int[] bins = {2, 4};
     /** Every IFD gets a description of a different length: the IFDs are no longer evenly spaced. */
@@ -133,7 +135,9 @@ class SyntheticViventisDataset {
                         + "DimensionOrder=\"XYZCT\" Type=\"uint16\">\n",
                 sizeT, sizeX, sizeY, sizeZ, channels.length));
         for (int c = 0; c < channels.length; c++) {
-            xml.append(String.format("      <Channel ID=\"Channel:%d\" Name=\"%s\" SamplesPerPixel=\"1\" />\n", c + 1, channels[c]));
+            String extra = channelAttributes == null || channelAttributes[c] == null ? "" : " " + channelAttributes[c];
+            xml.append(String.format("      <Channel ID=\"Channel:%d\" Name=\"%s\"%s SamplesPerPixel=\"1\" />\n",
+                    c + 1, channels[c], extra));
         }
         int i = 0;
         for (int t = 0; t < sizeT; t++) {

@@ -46,6 +46,7 @@ import loci.formats.ome.OMEXMLMetadata;
 import loci.formats.services.OMEXMLService;
 import loci.formats.tiff.IFD;
 import loci.formats.tiff.TiffParser;
+import ome.units.quantity.Length;
 import ome.xml.model.primitives.NonNegativeInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,6 +130,9 @@ public class ViventisReader extends SubResolutionFormatReader {
     private static final String VIVENTIS_SIGNATURE = "Viventis";
     private static final Pattern POSITION_NUMBER = Pattern.compile("Position\\s*(\\d+)");
     private static final Pattern BIN_SUFFIX = Pattern.compile("_(bin(\\d+))\\.tif$");
+    /** Channel of a raw acquisition: {@code 488_View1}, {@code Transmitetd_View2} (sic). */
+    private static final Pattern CHANNEL_VIEW = Pattern.compile("^(.*?)_View(\\d+)$");
+    private static final Pattern WAVELENGTH = Pattern.compile("^\\d+$");
 
     /** At most this many TIFF files are kept open at once. */
     private static final int MAX_OPEN_FILES = 64;
@@ -638,8 +642,25 @@ public class ViventisReader extends SubResolutionFormatReader {
         if (ome.getImageAcquisitionDate(0) != null) store.setImageAcquisitionDate(ome.getImageAcquisitionDate(0), image);
 
         for (int c = 0; c < ome.getChannelCount(0); c++) {
-            if (ome.getChannelName(0, c) != null) store.setChannelName(ome.getChannelName(0, c), image, c);
+            String channelName = ome.getChannelName(0, c);
+            if (channelName != null) store.setChannelName(channelName, image, c);
             if (ome.getChannelColor(0, c) != null) store.setChannelColor(ome.getChannelColor(0, c), image, c);
+            // a value written in the companion file wins over one derived from the channel name
+            String fluor = ome.getChannelFluor(0, c);
+            Length excitation = ome.getChannelExcitationWavelength(0, c);
+            Matcher view = channelName == null ? null : CHANNEL_VIEW.matcher(channelName);
+            if (view != null && view.matches()) {
+                String prefix = view.group(1);
+                if (fluor == null) fluor = prefix;
+                if (excitation == null && WAVELENGTH.matcher(prefix).matches()) {
+                    excitation = FormatTools.getWavelength(Double.valueOf(prefix));
+                }
+            }
+            if (fluor != null) store.setChannelFluor(fluor, image, c);
+            if (excitation != null) store.setChannelExcitationWavelength(excitation, image, c);
+            if (ome.getChannelEmissionWavelength(0, c) != null) {
+                store.setChannelEmissionWavelength(ome.getChannelEmissionWavelength(0, c), image, c);
+            }
         }
         for (int p = 0; p < ome.getPlaneCount(0); p++) {
             store.setPlaneTheZ(ome.getPlaneTheZ(0, p), image, p);
@@ -682,6 +703,12 @@ public class ViventisReader extends SubResolutionFormatReader {
         }
         for (int i = 0; i < ome.getXMLAnnotationCount(); i++) {
             meta.put(annotationKey(ome.getXMLAnnotationID(i)), ome.getXMLAnnotationValue(i));
+        }
+        // the view of each channel of a raw acquisition (key "Channel 0 view", channel index from 0)
+        for (int c = 0; c < ome.getChannelCount(0); c++) {
+            String channelName = ome.getChannelName(0, c);
+            Matcher view = channelName == null ? null : CHANNEL_VIEW.matcher(channelName);
+            if (view != null && view.matches()) meta.put("Channel " + c + " view", Integer.valueOf(view.group(2)));
         }
         meta.put("Position folder", position.dir.getAbsolutePath());
         meta.put("TIFF offset files", position.offsetsFolder);

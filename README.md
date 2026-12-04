@@ -42,8 +42,14 @@ dataset. This reader:
 | series | position folder of the acquisition (all of them, whichever file is opened) |
 | resolution levels | the `Pyramids` folder (`bin02`, `bin04`, ...) |
 | channels | as listed by the companion file: in a raw acquisition, each view is a channel (`488_View1`, `488_View2`, ...) |
+| channel `Fluor` | in a raw acquisition, the channel name without `_ViewN` (`488`, `561`, `Transmitetd`, sic) |
+| channel `ExcitationWavelength` | in a raw acquisition, that prefix in nm when it is a number (`488_View1`: 488 nm) |
 | Z, T | as listed by the companion file |
-| series metadata | the Viventis annotations (`DarkOffset`, `ShadingCorrectionFactors`, ...) |
+| series metadata | the Viventis annotations (`DarkOffset`, `ShadingCorrectionFactors`, ...) and, in a raw acquisition, the view of each channel: `Channel 0 view` = 1, `Channel 1 view` = 2, ... (channel index from 0) |
+
+The Viventis companion files give neither fluorophore nor wavelength: the values above are
+derived from the channel name, and a value the companion file gives would be used instead.
+Processed data has no `_ViewN` channels: nothing is derived there.
 
 Planes whose file is missing (interrupted acquisition) are read as zeros. Without the
 `_Optional` folder everything works, with predicted offsets and no pyramid.
@@ -104,8 +110,11 @@ Set through `DynamicMetadataOptions`:
 
 ## Not done yet
 
-- **Views as angles.** Views are channels, as in the companion file. Splitting them (one series
-  per view, or a view annotation that BigStitcher-like tools can use) is still open.
+- **Views as angles.** Views stay channels, as in the companion file, and the reader gives the
+  view of each channel in standard metadata (see above). Tools such as
+  bigdataviewer-image-loaders still have to turn it into a BigStitcher `Angle`: for format
+  "Leica Viventis", the angle of a channel is its `_ViewN` (or the `Channel <c> view` series
+  metadata), and its `Fluor` is the BigStitcher channel. They need no dependency on this reader.
 - The `MaxZ` projections and `AlignmentResults` of the `_Optional` folder are not exposed.
 - Stage positions of the `Settings/STAGE_PositionSettings.json` file are not read (the companion
   file has plane positions).

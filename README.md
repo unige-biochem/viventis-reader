@@ -31,8 +31,9 @@ dataset. This reader:
 
 - reads only the companion files when a dataset is opened;
 - finds a plane's IFD directly, from the `TiffOffsets` JSON when there is one, otherwise by
-  prediction (IFDs after the first are evenly spaced), and checks each predicted IFD before
-  using it. If the prediction does not check out, it walks the IFD chain of that file once;
+  prediction (in an uncompressed stack, IFDs after the first are evenly spaced), and checks
+  each predicted IFD before using it. If the prediction does not check out, or the stack is
+  compressed, it walks the IFD chain of that file once;
 - exposes the `Pyramids` folder as resolution levels.
 
 ## What you get
@@ -53,6 +54,13 @@ Processed data has no `_ViewN` channels: nothing is derived there.
 
 Planes whose file is missing (interrupted acquisition) are read as zeros. Without the
 `_Optional` folder everything works, with predicted offsets and no pyramid.
+
+Compressed stacks are read too. The Viventis software offers lossless Zstandard compression
+since version 3.1, and Bio-Formats decodes it (TIFF compression 50000). Keep the `TiffOffsets`
+folder with compressed data: compressed planes differ in size, so offsets cannot be predicted
+and, without the JSON, the reader walks each file's IFD chain. This is tested on synthetic
+Zstandard and Deflate stacks only: no Viventis dataset written with compression has been
+checked yet.
 
 ### Speed
 

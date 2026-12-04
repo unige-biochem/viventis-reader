@@ -164,6 +164,31 @@ public class ViventisReaderTest {
     }
 
     @Test
+    public void readsCompressedStacks() throws Exception {
+        for (int compression : new int[] {50000, 8}) { // Zstandard (Viventis 3.1), Deflate
+            // with the _Optional folder: offsets from the JSON, compressed pyramids
+            SyntheticViventisDataset d = new SyntheticViventisDataset();
+            d.compression = compression;
+            List<File> companions = d.write(folder.newFolder("with-offsets-" + compression));
+            try (ViventisReader reader = open(companions.get(0).getPath(), false)) {
+                assertEquals(3, reader.getResolutionCount());
+                assertAllPixels(reader, d, Collections.emptySet());
+                assertTrue(reader.offsetSources().values().stream()
+                        .allMatch(s -> s == ViventisTiffFile.OffsetSource.JSON));
+            }
+            // without: compressed planes differ in size, no prediction, the IFD chain is read
+            d.offsetFiles = false;
+            d.bins = new int[0];
+            companions = d.write(folder.newFolder("without-offsets-" + compression));
+            try (ViventisReader reader = open(companions.get(0).getPath(), false)) {
+                assertAllPixels(reader, d, Collections.emptySet());
+                assertTrue(reader.offsetSources().values().stream()
+                        .allMatch(s -> s == ViventisTiffFile.OffsetSource.WALKED));
+            }
+        }
+    }
+
+    @Test
     public void fillsMissingFilesWithZeros() throws Exception {
         SyntheticViventisDataset d = new SyntheticViventisDataset();
         d.skippedFiles.add(SyntheticViventisDataset.fileName(2, d.channels[1]));

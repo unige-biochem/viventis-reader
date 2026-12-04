@@ -30,6 +30,7 @@ import loci.common.Location;
 import loci.common.RandomAccessInputStream;
 import loci.formats.FormatException;
 import loci.formats.tiff.IFD;
+import loci.formats.tiff.TiffCompression;
 import loci.formats.tiff.TiffParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,10 +47,11 @@ import java.io.IOException;
  * {@code k} without walking the chain, in this order:
  * <ol>
  *     <li>from the {@code TiffOffsets/*.json} file written next to the data, when there is one;</li>
- *     <li>otherwise by prediction: IFDs after the first one are evenly spaced, so IFD {@code k}
- *     sits at {@code ifd1 + (k - 1) * stride}. Each predicted IFD is checked (entry count and
- *     pointer to the next IFD) before it is used;</li>
- *     <li>if a prediction does not check out, by walking the IFD chain once, as any TIFF
+ *     <li>otherwise, if the planes are uncompressed, by prediction: IFDs after the first one are
+ *     evenly spaced, so IFD {@code k} sits at {@code ifd1 + (k - 1) * stride}. Each predicted
+ *     IFD is checked (entry count and pointer to the next IFD) before it is used;</li>
+ *     <li>otherwise (compressed planes, or a prediction that does not check out), by walking
+ *     the IFD chain once, as any TIFF
  *     reader would.</li>
  * </ol>
  * The stream is opened lazily and can be closed and reopened; the offsets found are kept.
@@ -170,6 +172,12 @@ class ViventisTiffFile implements Closeable {
             source = OffsetSource.WALKED;
             return;
         }
+        if (isCompressed(ifd0)) {
+            // compressed planes differ in size: the IFDs are not evenly spaced
+            logger.debug("{} is compressed and has no offsets file: reading its IFD chain", path);
+            walk();
+            return;
+        }
         ifd1 = nextIFDOffset(ifd0);
         if (planeCount == 2 || ifd1 <= 0) {
             walk();
@@ -196,6 +204,16 @@ class ViventisTiffFile implements Closeable {
         long next = readNextPointer(offset, count);
         long expectedNext = (k == planeCount - 1) ? 0 : offset + stride;
         return next == expectedNext ? offset : -1;
+    }
+
+    /** Whether the planes are compressed (Zstandard, Deflate, ...), judged from the first IFD. */
+    private boolean isCompressed(long ifdOffset) throws IOException {
+        IFD ifd = parser.getIFD(ifdOffset);
+        try {
+            return ifd != null && ifd.getCompression().getCode() > TiffCompression.UNCOMPRESSED.getCode();
+        } catch (FormatException e) {
+            return true; // unknown compression: do not predict either
+        }
     }
 
     private long readEntryCount(long ifdOffset) throws IOException {

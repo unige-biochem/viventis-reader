@@ -25,6 +25,10 @@
  */
 package ch.unige.biochem.formats.in;
 
+import io.airlift.compress.zstd.ZstdCompressor;
+import loci.formats.FormatException;
+import loci.formats.codec.ZlibCodec;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -35,6 +39,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -54,6 +59,8 @@ class SyntheticViventisDataset {
     String[] channelAttributes = null;
     boolean offsetFiles = true;
     int[] bins = {2, 4};
+    /** TIFF compression of the planes: 1 none, 8 Deflate, 50000 Zstandard (offered by Viventis since 3.1). */
+    int compression = 1;
     /** Every IFD gets a description of a different length: the IFDs are no longer evenly spaced. */
     boolean irregular = false;
     /** Files (by name, e.g. {@code t0002_488_View1.tif}) not written, as in an interrupted acquisition. */
@@ -176,21 +183,26 @@ class SyntheticViventisDataset {
     private long[] writeTiff(File file, int w, int h, int bin, int p, int t, int c, String description)
             throws IOException {
         long[] ifds = new long[sizeZ];
+        byte[][] planes = new byte[sizeZ][];
+        for (int z = 0; z < sizeZ; z++) {
+            ByteBuffer data = le(w * h * 2);
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    data.putShort((short) value(p, t, c, z, y * bin, x * bin));
+                }
+            }
+            planes[z] = compress(data.array());
+        }
         try (OutputStream out = new FileOutputStream(file)) {
             long pos = 0;
             ByteBuffer header = le(16);
             header.put((byte) 'I').put((byte) 'I').putShort((short) 43).putShort((short) 8).putShort((short) 0);
-            header.putLong(16 + (long) w * h * 2); // first IFD right after the first plane
+            header.putLong(16 + planes[0].length); // first IFD right after the first plane
             pos += write(out, header);
             for (int z = 0; z < sizeZ; z++) {
                 long dataOffset = pos;
-                ByteBuffer data = le(w * h * 2);
-                for (int y = 0; y < h; y++) {
-                    for (int x = 0; x < w; x++) {
-                        data.putShort((short) value(p, t, c, z, y * bin, x * bin));
-                    }
-                }
-                pos += write(out, data);
+                out.write(planes[z]);
+                pos += planes[z].length;
 
                 String desc = z == 0 ? description : null;
                 if (irregular) desc = (desc == null ? "" : desc) + "plane " + z + new String(new char[z * 7]).replace('\0', ' ');
@@ -201,20 +213,20 @@ class SyntheticViventisDataset {
                 long ifdSize = 8 + 20L * nEntries + 8;
                 long descOffset = ifdOffset + ifdSize;
                 long nextData = descOffset + (descBytes == null ? 0 : descBytes.length);
-                long nextIfd = z == sizeZ - 1 ? 0 : nextData + (long) w * h * 2;
+                long nextIfd = z == sizeZ - 1 ? 0 : nextData + planes[z + 1].length;
 
                 ByteBuffer ifd = le((int) ifdSize);
                 ifd.putLong(nEntries);
                 entry(ifd, 256, 4, 1, w);
                 entry(ifd, 257, 4, 1, h);
                 entry(ifd, 258, 3, 1, 16);
-                entry(ifd, 259, 3, 1, 1);
+                entry(ifd, 259, 3, 1, compression);
                 entry(ifd, 262, 3, 1, 1);
                 if (descBytes != null) entry(ifd, 270, 2, descBytes.length, descOffset);
                 entry(ifd, 273, 16, 1, dataOffset);
                 entry(ifd, 277, 3, 1, 1);
                 entry(ifd, 278, 4, 1, h);
-                entry(ifd, 279, 16, 1, (long) w * h * 2);
+                entry(ifd, 279, 16, 1, planes[z].length);
                 entry(ifd, 284, 3, 1, 1);
                 ifd.putLong(nextIfd);
                 pos += write(out, ifd);
@@ -225,6 +237,25 @@ class SyntheticViventisDataset {
             }
         }
         return ifds;
+    }
+
+    private byte[] compress(byte[] plane) throws IOException {
+        try {
+            switch (compression) {
+                case 1: return plane;
+                case 8: return new ZlibCodec().compress(plane, null);
+                case 50000: {
+                    // Bio-Formats decodes Zstandard with aircompressor but does not encode it
+                    ZstdCompressor zstd = new ZstdCompressor();
+                    byte[] out = new byte[zstd.maxCompressedLength(plane.length)];
+                    int n = zstd.compress(plane, 0, plane.length, out, 0, out.length);
+                    return Arrays.copyOf(out, n);
+                }
+                default: throw new IOException("Compression " + compression + " not written by this test dataset");
+            }
+        } catch (FormatException e) {
+            throw new IOException(e);
+        }
     }
 
     private static void entry(ByteBuffer b, int tag, int type, long count, long value) {

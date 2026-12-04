@@ -65,6 +65,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -524,7 +525,8 @@ public class ViventisReader extends SubResolutionFormatReader {
         position.planeIfd = new int[m.imageCount];
         Map<String, String> interned = new HashMap<>();
         for (int td = 0; td < ome.getTiffDataCount(0); td++) {
-            String fileName = ome.getUUIDFileName(0, td);
+            final int tiffData = td;
+            String fileName = optional(() -> ome.getUUIDFileName(0, tiffData));
             if (fileName == null) continue;
             fileName = interned.computeIfAbsent(fileName, k -> k);
             int z = value(ome.getTiffDataFirstZ(0, td));
@@ -687,9 +689,8 @@ public class ViventisReader extends SubResolutionFormatReader {
             }
             store.setImageInstrumentRef(instrumentID, image);
             store.setObjectiveSettingsID(objectiveID, image);
-            if (ome.getObjectiveSettingsRefractiveIndex(0) != null) {
-                store.setObjectiveSettingsRefractiveIndex(ome.getObjectiveSettingsRefractiveIndex(0), image);
-            }
+            Double refractiveIndex = optional(() -> ome.getObjectiveSettingsRefractiveIndex(0));
+            if (refractiveIndex != null) store.setObjectiveSettingsRefractiveIndex(refractiveIndex, image);
         }
     }
 
@@ -700,10 +701,10 @@ public class ViventisReader extends SubResolutionFormatReader {
     /** Viventis annotations (dark offset, shading correction, ...) and the layout found. */
     private void addSeriesMetadata(OMEXMLMetadata ome, Position position, int s) {
         Map<String, Object> meta = core.get(s, 0).seriesMetadata;
-        for (int i = 0; i < ome.getLongAnnotationCount(); i++) {
+        for (int i = 0; i < count(ome::getLongAnnotationCount); i++) {
             meta.put(annotationKey(ome.getLongAnnotationID(i)), ome.getLongAnnotationValue(i));
         }
-        for (int i = 0; i < ome.getXMLAnnotationCount(); i++) {
+        for (int i = 0; i < count(ome::getXMLAnnotationCount); i++) {
             meta.put(annotationKey(ome.getXMLAnnotationID(i)), ome.getXMLAnnotationValue(i));
         }
         // the view of each channel of a raw acquisition (key "Channel 0 view", channel index from 0)
@@ -719,5 +720,23 @@ public class ViventisReader extends SubResolutionFormatReader {
 
     private static String annotationKey(String id) {
         return id != null && id.startsWith("Annotation:") ? id.substring("Annotation:".length()) : String.valueOf(id);
+    }
+
+    /**
+     * A value of the companion's OME-XML, or {@code null} when an optional element on its path is
+     * missing: OMEXMLMetadataImpl throws a NullPointerException there (for instance the annotation
+     * counts of a companion file without StructuredAnnotations).
+     */
+    private static <T> T optional(Supplier<T> getter) {
+        try {
+            return getter.get();
+        } catch (NullPointerException | IndexOutOfBoundsException e) {
+            return null;
+        }
+    }
+
+    private static int count(Supplier<Integer> getter) {
+        Integer n = optional(getter);
+        return n == null ? 0 : n;
     }
 }

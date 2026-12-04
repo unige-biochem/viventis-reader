@@ -59,6 +59,8 @@ class SyntheticViventisDataset {
     String[] channelAttributes = null;
     boolean offsetFiles = true;
     int[] bins = {2, 4};
+    /** Companion file without the optional blocks: annotations, instrument, objective settings. */
+    boolean minimalCompanion = false;
     /** TIFF compression of the planes: 1 none, 8 Deflate, 50000 Zstandard (offered by Viventis since 3.1). */
     int compression = 1;
     /** Every IFD gets a description of a different length: the IFDs are no longer evenly spaced. */
@@ -130,12 +132,14 @@ class SyntheticViventisDataset {
         xml.append('﻿').append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         xml.append("<OME xmlns=\"http://www.openmicroscopy.org/Schemas/OME/2016-06\" UUID=\"").append(companionUUID)
                 .append("\" Creator=\"").append(creator).append("\">\n");
-        xml.append("  <StructuredAnnotations><LongAnnotation ID=\"Annotation:DarkOffset\" Namespace=\"darkOffset:metadata\">"
-                + "<Value>100</Value></LongAnnotation></StructuredAnnotations>\n");
-        xml.append("  <Instrument ID=\"Instrument:0\"><Objective ID=\"Objective:0\" Model=\"CFI75 Apo 25XC W\" "
-                + "Immersion=\"Water\" NominalMagnification=\"25\" LensNA=\"1.1\" /></Instrument>\n");
+        if (!minimalCompanion) {
+            xml.append("  <StructuredAnnotations><LongAnnotation ID=\"Annotation:DarkOffset\" Namespace=\"darkOffset:metadata\">"
+                    + "<Value>100</Value></LongAnnotation></StructuredAnnotations>\n");
+            xml.append("  <Instrument ID=\"Instrument:0\"><Objective ID=\"Objective:0\" Model=\"CFI75 Apo 25XC W\" "
+                    + "Immersion=\"Water\" NominalMagnification=\"25\" LensNA=\"1.1\" /></Instrument>\n");
+        }
         xml.append("  <Image ID=\"Image:1\" Name=\"").append(positionName(p)).append("\">\n");
-        xml.append("    <ObjectiveSettings ID=\"Objective:0\" RefractiveIndex=\"1.333\" />\n");
+        if (!minimalCompanion) xml.append("    <ObjectiveSettings ID=\"Objective:0\" RefractiveIndex=\"1.333\" />\n");
         xml.append(String.format("    <Pixels ID=\"Pixels:1\" SizeT=\"%d\" SizeX=\"%d\" SizeY=\"%d\" SizeZ=\"%d\" SizeC=\"%d\" "
                         + "PhysicalSizeX=\"0.26\" PhysicalSizeXUnit=\"µm\" PhysicalSizeY=\"0.26\" PhysicalSizeYUnit=\"µm\" "
                         + "PhysicalSizeZ=\"1\" PhysicalSizeZUnit=\"µm\" TimeIncrement=\"600\" TimeIncrementUnit=\"s\" "

@@ -213,6 +213,24 @@ public class ViventisReaderTest {
     }
 
     @Test
+    public void opensACompanionFileWithoutOptionalBlocks() throws Exception {
+        // a hand-edited companion file without StructuredAnnotations once threw a NullPointerException
+        SyntheticViventisDataset d = new SyntheticViventisDataset();
+        d.minimalCompanion = true;
+        List<File> companions = d.write(folder.getRoot());
+        try (ViventisReader reader = new ViventisReader()) {
+            IMetadata meta = openWithMetadata(reader, companions.get(0));
+            assertNull(reader.getSeriesMetadataValue("DarkOffset"));
+            assertEquals(2, reader.getSeriesMetadataValue("Channel 1 view"));
+            assertEquals(0, meta.getInstrumentCount());
+            assertEquals("488_View2", meta.getChannelName(0, 1));
+        }
+        try (ViventisReader reader = open(companions.get(0).getPath(), false)) {
+            assertAllPixels(reader, d, Collections.emptySet());
+        }
+    }
+
+    @Test
     public void fillsMissingFilesWithZeros() throws Exception {
         SyntheticViventisDataset d = new SyntheticViventisDataset();
         d.skippedFiles.add(SyntheticViventisDataset.fileName(2, d.channels[1]));
